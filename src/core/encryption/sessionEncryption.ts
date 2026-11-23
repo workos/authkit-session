@@ -4,13 +4,10 @@ const IRON_SEAL_PREFIX = 'Fe26.';
 
 export interface SessionEncryptionAdapterOptions {
   /**
-   * `'sealed'` — always encrypt via iron-webcrypto (current behavior).
-   * `'unsealed'` — write plain JSON for session cookies. PKCE state
-   * (TTL > 0) is always sealed regardless of this setting because
-   * the sealed blob appears in the OAuth `state` URL parameter.
-   *
-   * Default: `'sealed'` — deploy readers first, flip to `'unsealed'`
-   * once all nodes run the adapter.
+   * Default: `'unsealed'`. Session cookies are written as plain JSON.
+   * Pass `{ mode: 'sealed' }` to turn iron-webcrypto sealing back on for
+   * session cookies. PKCE state (TTL > 0) is always sealed because the
+   * sealed blob appears in the OAuth `state` URL parameter.
    */
   mode?: 'sealed' | 'unsealed';
 }
