@@ -15,7 +15,7 @@ interface AuthKitBaseConfig {
   redirectUri: string;
 
   /**
-   * The password used to seal PKCE verifier cookies and (in sealed mode)
+   * The secret used to seal PKCE verifier cookies and to seal or sign
    * session cookies.
    *
    * Required in keyless mode. When an API key is available and no password
@@ -23,7 +23,8 @@ interface AuthKitBaseConfig {
    * explicitly if you need cookie continuity across API key rotations.
    *
    * Equivalent to the WORKOS_COOKIE_PASSWORD environment variable.
-   * Must be at least 32 characters long when explicitly provided.
+   * Use a high-entropy secret of at least 32 characters when explicitly
+   * provided.
    */
   cookiePassword: string;
 
