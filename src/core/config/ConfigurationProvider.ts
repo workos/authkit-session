@@ -42,6 +42,7 @@ export class ConfigurationProvider {
   private readonly requiredKeys: (keyof AuthKitConfig)[] = [
     'clientId',
     'redirectUri',
+    'cookiePassword', // Resolved from the API key when not explicitly set.
   ];
 
   private readonly optionalKeys: (keyof AuthKitConfig)[] = [
@@ -96,6 +97,16 @@ export class ConfigurationProvider {
         rawValue,
         envValue != null,
       ) as AuthKitConfig[K];
+    }
+
+    if (key === 'cookiePassword') {
+      const apiKey = this.getValue('apiKey');
+      if (apiKey) {
+        return deriveCookiePassword(
+          apiKey,
+          this.getValue('clientId'),
+        ) as AuthKitConfig[K];
+      }
     }
 
     if (this.requiredKeys.includes(key)) {
@@ -179,21 +190,19 @@ export class ConfigurationProvider {
       const configValue = this.config[key];
       const value = envValue ?? configValue;
 
-      if (!value) {
+      if (key === 'cookiePassword') {
+        if (value != null) {
+          const password = String(value);
+          if (password.length < 32) {
+            errors.push(
+              `${envKey} must be at least 32 characters (currently ${password.length})`,
+            );
+          }
+        } else if (!this.getValue('apiKey')) {
+          errors.push(`${envKey} is required`);
+        }
+      } else if (!value) {
         errors.push(`${envKey} is required`);
-      }
-    }
-
-    // Validate cookiePassword length when explicitly provided
-    const passwordEnvKey = this.getEnvironmentVariableName('cookiePassword');
-    const explicitPassword =
-      this.getEnvironmentValue(passwordEnvKey) ?? this.config.cookiePassword;
-    if (explicitPassword != null) {
-      const password = String(explicitPassword);
-      if (password.length < 32) {
-        errors.push(
-          `${passwordEnvKey} must be at least 32 characters (currently ${password.length})`,
-        );
       }
     }
 
@@ -233,13 +242,6 @@ export class ConfigurationProvider {
         }
         // For optional keys, continue without the value
       }
-    }
-
-    if (!fullConfig.cookiePassword) {
-      fullConfig.cookiePassword = deriveCookiePassword(
-        fullConfig.apiKey,
-        fullConfig.clientId,
-      );
     }
 
     return fullConfig;

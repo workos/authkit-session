@@ -218,7 +218,7 @@ describe('ConfigurationProvider', () => {
       expect(config.cookiePassword).toBe(validPassword);
     });
 
-    it('derives cookiePassword from apiKey and clientId when not provided', () => {
+    it('derives cookiePassword from apiKey and clientId outside keyless mode', () => {
       provider.configure({
         clientId: 'test-client',
         apiKey: 'test-api-key',
@@ -227,6 +227,7 @@ describe('ConfigurationProvider', () => {
 
       const config = provider.getConfig();
       expect(config.cookiePassword).toBe('wos-ck:test-api-key:test-client');
+      expect(provider.getValue('cookiePassword')).toBe(config.cookiePassword);
     });
 
     it('derives a deterministic password', () => {
@@ -358,10 +359,22 @@ describe('ConfigurationProvider', () => {
       expect(provider.getValue('apiKey')).toBeUndefined();
     });
 
-    it('validates without an apiKey', () => {
+    it('validates keyless mode with an explicit cookiePassword', () => {
       provider.setValueSource(publicEnv);
 
       expect(() => provider.validate()).not.toThrow();
+    });
+
+    it('rejects keyless mode without a cookiePassword', () => {
+      provider.setValueSource({
+        WORKOS_CLIENT_ID: 'test-client',
+        WORKOS_REDIRECT_URI: 'http://localhost:3000/callback',
+      });
+
+      expect(() => provider.validate()).toThrow(
+        'WORKOS_COOKIE_PASSWORD is required',
+      );
+      expect(() => provider.getConfig()).toThrow('WORKOS_COOKIE_PASSWORD');
     });
 
     it('builds a full config from an env-only value source', () => {
