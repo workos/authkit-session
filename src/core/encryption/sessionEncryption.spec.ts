@@ -166,6 +166,16 @@ describe('SessionEncryptionAdapter', () => {
       expect(JSON.parse(result)).toEqual(testData);
     });
 
+    it.each(['sealed', 'unsealed'] as const)(
+      'requires a seal for positive-TTL reads in %s mode',
+      async mode => {
+        const pkceAdapter = new SessionEncryptionAdapter(iron, { mode });
+        await expect(
+          pkceAdapter.unsealData('{}', { password: testPassword, ttl: 600 }),
+        ).rejects.toThrow();
+      },
+    );
+
     it('round-trips PKCE sealed data in unsealed mode', async () => {
       const sealed = await adapter.sealData(testData, {
         password: testPassword,

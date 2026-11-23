@@ -48,7 +48,11 @@ export class SessionEncryptionAdapter implements SessionEncryption {
     encryptedData: string,
     options: { password: string; ttl?: number | undefined },
   ): Promise<T> {
-    if (encryptedData.startsWith(IRON_SEAL_PREFIX)) {
+    // PKCE state must pass iron's integrity check, not the session JSON fallback.
+    if (
+      (options.ttl != null && options.ttl > 0) ||
+      encryptedData.startsWith(IRON_SEAL_PREFIX)
+    ) {
       return this.ironEncryption.unsealData<T>(encryptedData, options);
     }
     return JSON.parse(encryptedData) as T;
