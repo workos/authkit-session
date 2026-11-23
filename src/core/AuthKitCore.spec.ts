@@ -2,6 +2,7 @@ import { RateLimitExceededException } from '@workos-inc/node';
 import { AuthKitCore } from './AuthKitCore.js';
 import { SessionEncryptionError, TokenRefreshError } from './errors.js';
 import sessionEncryption from './encryption/ironWebcryptoEncryption.js';
+import { SessionEncryptionAdapter } from './encryption/sessionEncryption.js';
 
 const mockConfig = {
   cookiePassword: 'test-password-that-is-32-chars-long!!',
@@ -307,6 +308,26 @@ describe('AuthKitCore', () => {
         expect(user.createdAt).toEqual(new Date(iso));
         expect(user.updatedAt).toEqual(new Date(iso));
         expect(user.lastSignInAt).toEqual(new Date(iso));
+      });
+
+      it('revives timestamps after verifying a signed session cookie', async () => {
+        const writer = new SessionEncryptionAdapter(sessionEncryption, {
+          mode: 'unsealed',
+        });
+        const sdkCore = new AuthKitCore(
+          mockConfig as any,
+          { ...mockClient, version: '12.1.0' } as any,
+          new SessionEncryptionAdapter(sessionEncryption),
+        );
+        const session = makeExpiredSession();
+        const signed = await writer.sealData(session, {
+          password: mockConfig.cookiePassword,
+        });
+
+        await expect(sdkCore.decryptSession(signed)).resolves.toEqual(session);
+        await expect(
+          sdkCore.decryptSession(JSON.stringify(session)),
+        ).rejects.toThrow(SessionEncryptionError);
       });
 
       it('keeps a null lastSignInAt null', async () => {

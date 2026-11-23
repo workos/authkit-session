@@ -1,283 +1,164 @@
+import { base64url } from 'jose';
 import { SessionEncryption as IronEncryption } from './ironWebcryptoEncryption.js';
 import { SessionEncryptionAdapter } from './sessionEncryption.js';
 
 const testPassword = 'this-is-a-test-password-that-is-32-characters-long!';
+const wrongPassword = 'wrong-password-that-is-32-chars!!';
 const testData = {
-  accessToken: 'eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.test',
-  refreshToken: 'refresh_abc123',
-  user: { id: 'user_01', email: 'test@example.com' },
+  accessToken: 'test-access-token',
+  refreshToken: 'test-refresh-token',
+  user: { id: 'test-user', email: 'test@example.com', name: '日本語テスト 🔐' },
 };
+
+const modes = ['sealed', 'unsealed'] as const;
+const sessionOptions = { password: testPassword };
+const pkceOptions = { password: testPassword, ttl: 600 };
+const sessionWriteOptions = [sessionOptions, { ...sessionOptions, ttl: 0 }];
+
+function splitSignedCookie(value: string) {
+  const [header, payload, signature, extra] = value.split('.');
+  if (!header || !payload || !signature || extra !== undefined) {
+    throw new Error('Expected a compact JWS');
+  }
+  return { header, payload, signature };
+}
 
 describe('SessionEncryptionAdapter', () => {
   const iron = new IronEncryption();
+  const signedWriter = new SessionEncryptionAdapter(iron, { mode: 'unsealed' });
 
-  describe('unsealed mode (default)', () => {
-    const adapter = new SessionEncryptionAdapter(iron);
+  describe.each([undefined, 'sealed'] as const)(
+    'sealed writes (mode %s)',
+    mode => {
+      const adapter = new SessionEncryptionAdapter(iron, { mode });
 
-    it('writes plain JSON by default', async () => {
-      const result = await adapter.sealData(testData, {
-        password: testPassword,
-      });
-      expect(JSON.parse(result)).toEqual(testData);
-    });
-
-    it('reads plain JSON', async () => {
-      const json = JSON.stringify(testData);
-      const result = await adapter.unsealData(json, {
-        password: testPassword,
-      });
-      expect(result).toEqual(testData);
-    });
-
-    it('reads legacy iron-sealed data', async () => {
-      const sealed = await iron.sealData(testData, {
-        password: testPassword,
-      });
-      const result = await adapter.unsealData(sealed, {
-        password: testPassword,
-      });
-      expect(result).toEqual(testData);
-    });
-  });
-
-  describe('unsealed mode', () => {
-    const adapter = new SessionEncryptionAdapter(iron, { mode: 'unsealed' });
-
-    it('writes plain JSON for session cookies (ttl=0)', async () => {
-      const result = await adapter.sealData(testData, {
-        password: testPassword,
-        ttl: 0,
-      });
-      expect(JSON.parse(result)).toEqual(testData);
-    });
-
-    it('writes plain JSON when ttl omitted', async () => {
-      const result = await adapter.sealData(testData, {
-        password: testPassword,
-      });
-      expect(JSON.parse(result)).toEqual(testData);
-    });
-
-    it('always seals when ttl > 0 (PKCE protection)', async () => {
-      const result = await adapter.sealData(testData, {
-        password: testPassword,
-        ttl: 600,
-      });
-      expect(result).toMatch(/^Fe26\.2\*/);
-    });
-
-    it('reads plain JSON', async () => {
-      const json = JSON.stringify(testData);
-      const result = await adapter.unsealData(json, {
-        password: testPassword,
-      });
-      expect(result).toEqual(testData);
-    });
-
-    it('reads legacy iron-sealed data', async () => {
-      const sealed = await iron.sealData(testData, {
-        password: testPassword,
-      });
-      const result = await adapter.unsealData(sealed, {
-        password: testPassword,
-      });
-      expect(result).toEqual(testData);
-    });
-
-    it('round-trips through unsealed format', async () => {
-      const encoded = await adapter.sealData(testData, {
-        password: testPassword,
-      });
-      const decoded = await adapter.unsealData(encoded, {
-        password: testPassword,
-      });
-      expect(decoded).toEqual(testData);
-    });
-  });
+      it.each(sessionWriteOptions)(
+        'writes a legacy-readable Iron seal with %j',
+        async options => {
+          const sealed = await adapter.sealData(testData, options);
+          expect(sealed).toMatch(/^Fe26\./);
+          await expect(iron.unsealData(sealed, options)).resolves.toEqual(
+            testData,
+          );
+        },
+      );
+    },
+  );
 
   describe('bidirectional migration', () => {
-    const unsealedAdapter = new SessionEncryptionAdapter(iron, {
-      mode: 'unsealed',
-    });
-    const sealedAdapter = new SessionEncryptionAdapter(iron, {
-      mode: 'sealed',
+    const sealedWriter = new SessionEncryptionAdapter(iron, { mode: 'sealed' });
+
+    it.each(sessionWriteOptions)(
+      'writes signed, readable JSON with %j',
+      async options => {
+        const signed = await signedWriter.sealData(testData, options);
+        const { payload } = splitSignedCookie(signed);
+        const json = new TextDecoder().decode(base64url.decode(payload));
+        expect(JSON.parse(json)).toEqual(testData);
+        await expect(signedWriter.unsealData(signed, options)).resolves.toEqual(
+          testData,
+        );
+        await expect(sealedWriter.unsealData(signed, options)).resolves.toEqual(
+          testData,
+        );
+      },
+    );
+
+    it('reads a seal from a legacy writer', async () => {
+      const legacy = await iron.sealData(testData, sessionOptions);
+      await expect(
+        signedWriter.unsealData(legacy, sessionOptions),
+      ).resolves.toEqual(testData);
+      await expect(
+        sealedWriter.unsealData(legacy, sessionOptions),
+      ).resolves.toEqual(testData);
     });
 
-    it('sealed adapter reads what unsealed adapter writes', async () => {
-      const encoded = await unsealedAdapter.sealData(testData, {
-        password: testPassword,
-      });
-      const decoded = await sealedAdapter.unsealData(encoded, {
-        password: testPassword,
-      });
-      expect(decoded).toEqual(testData);
-    });
-
-    it('unsealed adapter reads what sealed adapter writes', async () => {
-      const encoded = await sealedAdapter.sealData(testData, {
-        password: testPassword,
-      });
-      const decoded = await unsealedAdapter.unsealData(encoded, {
-        password: testPassword,
-      });
-      expect(decoded).toEqual(testData);
-    });
-
-    it('handles unicode in session data', async () => {
-      const unicodeData = {
-        ...testData,
-        user: { id: 'user_01', name: '日本語テスト 🔐' },
-      };
-      const encoded = await unsealedAdapter.sealData(unicodeData, {
-        password: testPassword,
-      });
-      const decoded = await unsealedAdapter.unsealData(encoded, {
-        password: testPassword,
-      });
-      expect(decoded).toEqual(unicodeData);
+    it('reads a seal from the new sealed writer in unsealed mode', async () => {
+      const sealed = await sealedWriter.sealData(testData, sessionOptions);
+      await expect(
+        signedWriter.unsealData(sealed, sessionOptions),
+      ).resolves.toEqual(testData);
     });
   });
 
-  describe('PKCE TTL guard', () => {
-    const adapter = new SessionEncryptionAdapter(iron, { mode: 'unsealed' });
+  describe.each(modes)('cookie integrity (mode %s)', mode => {
+    const reader = new SessionEncryptionAdapter(iron, { mode });
 
-    it('seals when ttl is positive', async () => {
-      const result = await adapter.sealData(testData, {
-        password: testPassword,
-        ttl: 1,
-      });
-      expect(result).toMatch(/^Fe26\.2\*/);
+    it('rejects unsigned session JSON', async () => {
+      await expect(
+        reader.unsealData(JSON.stringify(testData), sessionOptions),
+      ).rejects.toThrow();
     });
 
-    it('does not seal when ttl is 0', async () => {
-      const result = await adapter.sealData(testData, {
-        password: testPassword,
-        ttl: 0,
-      });
-      expect(result).not.toMatch(/^Fe26\./);
-      expect(JSON.parse(result)).toEqual(testData);
+    it('rejects a modified signed payload', async () => {
+      const signed = await signedWriter.sealData(testData, sessionOptions);
+      const { header, signature } = splitSignedCookie(signed);
+      const modified = `${header}.${base64url.encode('{"changed":true}')}.${signature}`;
+      await expect(
+        reader.unsealData(modified, sessionOptions),
+      ).rejects.toThrow();
     });
 
-    it('does not seal when ttl is undefined', async () => {
-      const result = await adapter.sealData(testData, {
-        password: testPassword,
-      });
-      expect(result).not.toMatch(/^Fe26\./);
-      expect(JSON.parse(result)).toEqual(testData);
+    it('rejects signed cookies under the wrong password', async () => {
+      const signed = await signedWriter.sealData(testData, sessionOptions);
+      await expect(
+        reader.unsealData(signed, { password: wrongPassword }),
+      ).rejects.toThrow();
+    });
+  });
+
+  describe.each(modes)('PKCE state (mode %s)', mode => {
+    const adapter = new SessionEncryptionAdapter(iron, { mode });
+
+    it('writes and reads an Iron seal with positive TTL', async () => {
+      const sealed = await adapter.sealData(testData, pkceOptions);
+      expect(sealed).toMatch(/^Fe26\./);
+      await expect(iron.unsealData(sealed, pkceOptions)).resolves.toEqual(
+        testData,
+      );
+      await expect(adapter.unsealData(sealed, pkceOptions)).resolves.toEqual(
+        testData,
+      );
     });
 
-    it.each(['sealed', 'unsealed'] as const)(
-      'requires a seal for positive-TTL reads in %s mode',
-      async mode => {
-        const pkceAdapter = new SessionEncryptionAdapter(iron, { mode });
+    it('rejects unsealed state even if signed', async () => {
+      const signed = await signedWriter.sealData(testData, sessionOptions);
+      await expect(adapter.unsealData(signed, pkceOptions)).rejects.toThrow();
+      await expect(adapter.unsealData('{}', pkceOptions)).rejects.toThrow();
+    });
+
+    it('rejects expired sealed state', async () => {
+      vi.useFakeTimers();
+      try {
+        const options = { password: testPassword, ttl: 1 };
+        vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
+        const sealed = await adapter.sealData(testData, options);
+        vi.setSystemTime(new Date('2026-01-01T00:02:00.000Z'));
+        await expect(adapter.unsealData(sealed, options)).rejects.toThrow();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
+  describe('malformed cookies', () => {
+    const adapter = new SessionEncryptionAdapter(iron);
+
+    it.each(['', '   ', 'not-json-and-not-iron', 'Fe26.2*garbage*data'])(
+      'rejects %j',
+      async value => {
         await expect(
-          pkceAdapter.unsealData('{}', { password: testPassword, ttl: 600 }),
+          adapter.unsealData(value, sessionOptions),
         ).rejects.toThrow();
       },
     );
 
-    it('round-trips PKCE sealed data in unsealed mode', async () => {
-      const sealed = await adapter.sealData(testData, {
-        password: testPassword,
-        ttl: 600,
-      });
-      const decoded = await adapter.unsealData(sealed, {
-        password: testPassword,
-        ttl: 600,
-      });
-      expect(decoded).toEqual(testData);
-    });
-  });
-
-  describe('TTL enforcement', () => {
-    beforeEach(() => {
-      vi.useFakeTimers();
-    });
-
-    afterEach(() => {
-      vi.useRealTimers();
-    });
-
-    it('sealed mode respects TTL on unseal', async () => {
-      const adapter = new SessionEncryptionAdapter(iron, { mode: 'sealed' });
-      vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
-
-      const sealed = await adapter.sealData(testData, {
-        password: testPassword,
-        ttl: 1,
-      });
-
-      vi.setSystemTime(new Date('2026-01-01T00:02:00.000Z'));
+    it('rejects an Iron seal with the wrong password', async () => {
+      const sealed = await iron.sealData(testData, sessionOptions);
       await expect(
-        adapter.unsealData(sealed, { password: testPassword, ttl: 1 }),
+        adapter.unsealData(sealed, { password: wrongPassword }),
       ).rejects.toThrow();
-    });
-
-    it('PKCE ttl > 0 is iron-sealed even in unsealed mode, so TTL is enforced', async () => {
-      const adapter = new SessionEncryptionAdapter(iron, { mode: 'unsealed' });
-      vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
-
-      const sealed = await adapter.sealData(testData, {
-        password: testPassword,
-        ttl: 1,
-      });
-
-      vi.setSystemTime(new Date('2026-01-01T00:02:00.000Z'));
-      await expect(
-        adapter.unsealData(sealed, { password: testPassword, ttl: 1 }),
-      ).rejects.toThrow();
-    });
-  });
-
-  describe('error handling', () => {
-    const adapter = new SessionEncryptionAdapter(iron);
-
-    it('throws on empty string', async () => {
-      await expect(
-        adapter.unsealData('', { password: testPassword }),
-      ).rejects.toThrow();
-    });
-
-    it('throws on whitespace-only string', async () => {
-      await expect(
-        adapter.unsealData('   ', { password: testPassword }),
-      ).rejects.toThrow();
-    });
-
-    it('throws on malformed JSON that does not start with Fe26.', async () => {
-      await expect(
-        adapter.unsealData('not-json-and-not-iron', {
-          password: testPassword,
-        }),
-      ).rejects.toThrow();
-    });
-
-    it('throws on iron seal with wrong password', async () => {
-      const sealed = await iron.sealData(testData, {
-        password: testPassword,
-      });
-      await expect(
-        adapter.unsealData(sealed, {
-          password: 'wrong-password-that-is-32-chars!!',
-        }),
-      ).rejects.toThrow();
-    });
-
-    it('throws on fake Fe26. prefix (invalid iron token)', async () => {
-      await expect(
-        adapter.unsealData('Fe26.2*garbage*data', {
-          password: testPassword,
-        }),
-      ).rejects.toThrow();
-    });
-  });
-
-  describe('prefix collision safety', () => {
-    it('JSON.stringify of objects never starts with Fe26.', () => {
-      expect(JSON.stringify(testData).startsWith('Fe26.')).toBe(false);
-      expect(JSON.stringify({}).startsWith('Fe26.')).toBe(false);
-      expect(JSON.stringify([]).startsWith('Fe26.')).toBe(false);
-      expect(JSON.stringify('Fe26.fake').startsWith('Fe26.')).toBe(false);
     });
   });
 });

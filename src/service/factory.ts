@@ -21,7 +21,7 @@ import { AuthService } from './AuthService.js';
  * @param options - Configuration options
  * @param options.sessionStorageFactory - Factory function to create storage adapter
  * @param options.clientFactory - Optional factory for WorkOS client (defaults to getWorkOS)
- * @param options.encryptionFactory - Optional factory for session encryption (defaults to plain JSON sessions and sealed PKCE state)
+ * @param options.encryptionFactory - Optional factory for session encryption (defaults to sealed session and PKCE cookies)
  * @returns AuthService instance with lazy initialization
  *
  * @example
