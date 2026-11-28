@@ -351,7 +351,7 @@ export class AuthKitCore {
 
     // Determine organization ID: explicit > extracted from token
     let organizationId = explicitOrgId;
-    if (!organizationId && isValid) {
+    if (!organizationId) {
       try {
         const oldClaims = this.parseTokenClaims(accessToken);
         organizationId = oldClaims.org_id;
