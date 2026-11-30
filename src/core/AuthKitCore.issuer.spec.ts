@@ -55,7 +55,19 @@ describe('AuthKitCore.verifyToken() issuer validation', () => {
     expect(jwtVerify).toHaveBeenCalledWith(
       'some.jwt.token',
       expect.any(Function),
-      undefined,
+      {
+        algorithms: [
+          'RS256',
+          'ES256',
+          'ES384',
+          'ES512',
+          'EdDSA',
+          'Ed25519',
+          'ML-DSA-44',
+          'ML-DSA-65',
+          'ML-DSA-87',
+        ],
+      },
     );
   });
 
@@ -71,7 +83,20 @@ describe('AuthKitCore.verifyToken() issuer validation', () => {
     expect(jwtVerify).toHaveBeenCalledWith(
       'some.jwt.token',
       expect.any(Function),
-      { issuer: 'https://auth.example.com' },
+      {
+        algorithms: [
+          'RS256',
+          'ES256',
+          'ES384',
+          'ES512',
+          'EdDSA',
+          'Ed25519',
+          'ML-DSA-44',
+          'ML-DSA-65',
+          'ML-DSA-87',
+        ],
+        issuer: 'https://auth.example.com',
+      },
     );
   });
 
@@ -87,7 +112,20 @@ describe('AuthKitCore.verifyToken() issuer validation', () => {
     expect(jwtVerify).toHaveBeenCalledWith(
       'some.jwt.token',
       expect.any(Function),
-      { issuer },
+      {
+        algorithms: [
+          'RS256',
+          'ES256',
+          'ES384',
+          'ES512',
+          'EdDSA',
+          'Ed25519',
+          'ML-DSA-44',
+          'ML-DSA-65',
+          'ML-DSA-87',
+        ],
+        issuer,
+      },
     );
   });
 
