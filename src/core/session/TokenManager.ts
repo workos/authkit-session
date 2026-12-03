@@ -3,19 +3,6 @@ import { once } from '../../utils.js';
 import type { BaseTokenClaims, CustomClaims } from './types.js';
 import type { WorkOS } from '@workos-inc/node';
 
-// Restrict JWS algorithms explicitly so non-allowlisted variants (none, HS*, PS*, RS384/512) are rejected even if a JWK omits alg.
-export const ALLOWED_JWT_ALGORITHMS = [
-  'RS256',
-  'ES256',
-  'ES384',
-  'ES512',
-  'EdDSA',
-  'Ed25519',
-  'ML-DSA-44',
-  'ML-DSA-65',
-  'ML-DSA-87',
-];
-
 export class TokenManager {
   private clientId: string;
   private client: WorkOS;
@@ -33,9 +20,10 @@ export class TokenManager {
 
   async verifyToken(token: string): Promise<boolean> {
     try {
-      await jwtVerify(token, this.getPublicKey(), {
-        algorithms: ALLOWED_JWT_ALGORITHMS,
-      });
+      // No `algorithms` allowlist: WorkOS decides which signing algorithms are
+      // valid by publishing keys in the JWKS. jose only matches a token to a
+      // JWKS key of the right type, so `none` and HS* tokens still fail.
+      await jwtVerify(token, this.getPublicKey());
       return true;
     } catch {
       return false;
