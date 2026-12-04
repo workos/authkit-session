@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.3](https://github.com/workos/authkit-session/compare/v0.9.2...v0.9.3) (2026-12-04)
+
+
+### Bug Fixes
+
+* accept any JWT algorithm the JWKS can verify ([#80](https://github.com/workos/authkit-session/issues/80)) ([e5b1772](https://github.com/workos/authkit-session/commit/e5b1772ec27f6b2c7f7780c467433656c1399911))
+
 ## [0.9.2](https://github.com/workos/authkit-session/compare/v0.9.1...v0.9.2) (2026-11-30)
 
 
