@@ -42,7 +42,7 @@ export class ConfigurationProvider {
   private readonly requiredKeys: (keyof AuthKitConfig)[] = [
     'clientId',
     'redirectUri',
-    'cookiePassword',
+    'cookiePassword', // Resolved from the API key when not explicitly set.
   ];
 
   private readonly optionalKeys: (keyof AuthKitConfig)[] = [
@@ -97,6 +97,16 @@ export class ConfigurationProvider {
         rawValue,
         envValue != null,
       ) as AuthKitConfig[K];
+    }
+
+    if (key === 'cookiePassword') {
+      const apiKey = this.getValue('apiKey');
+      if (apiKey) {
+        return deriveCookiePassword(
+          apiKey,
+          this.getValue('clientId'),
+        ) as AuthKitConfig[K];
+      }
     }
 
     if (this.requiredKeys.includes(key)) {
@@ -180,16 +190,19 @@ export class ConfigurationProvider {
       const configValue = this.config[key];
       const value = envValue ?? configValue;
 
-      if (!value) {
-        errors.push(`${envKey} is required`);
-      } else if (key === 'cookiePassword') {
-        // Special validation for cookiePassword length
-        const password = String(value);
-        if (password.length < 32) {
-          errors.push(
-            `${envKey} must be at least 32 characters (currently ${password.length})`,
-          );
+      if (key === 'cookiePassword') {
+        if (value != null) {
+          const password = String(value);
+          if (password.length < 32) {
+            errors.push(
+              `${envKey} must be at least 32 characters (currently ${password.length})`,
+            );
+          }
+        } else if (!this.getValue('apiKey')) {
+          errors.push(`${envKey} is required`);
         }
+      } else if (!value) {
+        errors.push(`${envKey} is required`);
       }
     }
 
@@ -233,4 +246,8 @@ export class ConfigurationProvider {
 
     return fullConfig;
   }
+}
+
+function deriveCookiePassword(apiKey: string, clientId: string): string {
+  return `wos-ck:${apiKey}:${clientId}`;
 }

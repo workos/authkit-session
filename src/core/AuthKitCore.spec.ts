@@ -2,6 +2,7 @@ import { RateLimitExceededException } from '@workos-inc/node';
 import { AuthKitCore } from './AuthKitCore.js';
 import { SessionEncryptionError, TokenRefreshError } from './errors.js';
 import sessionEncryption from './encryption/ironWebcryptoEncryption.js';
+import { SessionEncryptionAdapter } from './encryption/sessionEncryption.js';
 
 const mockConfig = {
   cookiePassword: 'test-password-that-is-32-chars-long!!',
@@ -309,6 +310,26 @@ describe('AuthKitCore', () => {
         expect(user.lastSignInAt).toEqual(new Date(iso));
       });
 
+      it('revives timestamps after verifying a signed session cookie', async () => {
+        const writer = new SessionEncryptionAdapter(sessionEncryption, {
+          mode: 'unsealed',
+        });
+        const sdkCore = new AuthKitCore(
+          mockConfig as any,
+          { ...mockClient, version: '12.1.0' } as any,
+          new SessionEncryptionAdapter(sessionEncryption),
+        );
+        const session = makeExpiredSession();
+        const signed = await writer.sealData(session, {
+          password: mockConfig.cookiePassword,
+        });
+
+        await expect(sdkCore.decryptSession(signed)).resolves.toEqual(session);
+        await expect(
+          sdkCore.decryptSession(JSON.stringify(session)),
+        ).rejects.toThrow(SessionEncryptionError);
+      });
+
       it('keeps a null lastSignInAt null', async () => {
         const user = await roundTrip('12.0.0', null);
         expect(user.lastSignInAt).toBeNull();
@@ -324,6 +345,42 @@ describe('AuthKitCore', () => {
           expect(user.lastSignInAt).toBe(iso);
         },
       );
+    });
+
+    it.each([
+      ['string', 'hello'],
+      ['number', 42],
+      ['null', null],
+      ['array', [1, 2, 3]],
+      ['empty object', {}],
+      ['missing user', { accessToken: 'at', refreshToken: 'rt' }],
+      ['null user', { accessToken: 'at', refreshToken: 'rt', user: null }],
+      ['missing refreshToken', { accessToken: 'at', user: { id: 'user_123' } }],
+    ])(
+      'throws SessionEncryptionError for invalid shape: %s',
+      async (_label, badValue) => {
+        const badEncryption = {
+          sealData: async () => 'encrypted',
+          unsealData: async () => badValue,
+        };
+        const badCore = new AuthKitCore(
+          mockConfig as any,
+          mockClient as any,
+          badEncryption as any,
+        );
+
+        await expect(badCore.decryptSession('data')).rejects.toThrow(
+          SessionEncryptionError,
+        );
+      },
+    );
+
+    it('accepts valid session shape', async () => {
+      const result = await core.decryptSession('encrypted-data');
+
+      expect(result.accessToken).toBe('test-access-token');
+      expect(result.refreshToken).toBe('test-refresh-token');
+      expect(result.user).toEqual(mockUser);
     });
   });
 
