@@ -19,7 +19,6 @@ import {
   TokenRefreshError,
 } from './errors.js';
 import { type PKCEState, unsealState } from './pkce/state.js';
-import { ALLOWED_JWT_ALGORITHMS } from './session/TokenManager.js';
 import type {
   BaseTokenClaims,
   CustomClaims,
@@ -87,10 +86,12 @@ export class AuthKitCore {
   async verifyToken(token: string): Promise<boolean> {
     const issuer = this.config.issuer;
     try {
-      const { payload } = await jwtVerify(token, this.getPublicKey(), {
-        algorithms: ALLOWED_JWT_ALGORITHMS,
-        ...(issuer ? { issuer } : {}),
-      });
+      // No `algorithms` allowlist: see TokenManager.verifyToken.
+      const { payload } = await jwtVerify(
+        token,
+        this.getPublicKey(),
+        issuer ? { issuer } : undefined,
+      );
       return isUserAccessTokenPayload(payload);
     } catch {
       return false;

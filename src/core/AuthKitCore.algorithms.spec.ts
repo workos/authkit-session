@@ -42,7 +42,7 @@ describe('JWT algorithm verification against mixed JWKS', () => {
       entries.set(alg, { alg, kid, privateKey, jwk });
     }
 
-    // RSA key without alg verifies the explicit allowlist blocks PS256 even when JWK omits alg.
+    // RSA key without alg: there is no algorithm allowlist, so a PS256 token from this key verifies.
     const rsaNoAlg = await generateKeyPair('PS256');
     rsaNoAlgKey = {
       alg: 'PS256',
@@ -76,6 +76,8 @@ describe('JWT algorithm verification against mixed JWKS', () => {
     const jwksKeys: JWK[] = [
       ...Array.from(entries.values(), e => e.jwk),
       rsaNoAlgKey.jwk,
+      // The same RSA key pinned to RS256 by its JWK `alg`.
+      { ...rsaNoAlgKey.jwk, kid: 'kid-rsa-pinned-rs256', alg: 'RS256' },
       {
         kty: 'AKP',
         alg: 'ML-DSA-87',
@@ -170,8 +172,10 @@ describe('JWT algorithm verification against mixed JWKS', () => {
     },
   );
 
-  it('accepts ML-DSA-65 tokens when supported by runtime WebCrypto', async () => {
+  it('accepts ML-DSA-65 tokens when supported by runtime WebCrypto', async ctx => {
     if (!mlDsaEntry) {
+      // Report as skipped (Node 20/22 have no ML-DSA) instead of passing with no assertion.
+      ctx.skip();
       return;
     }
     const token = await signUserToken(
@@ -184,10 +188,23 @@ describe('JWT algorithm verification against mixed JWKS', () => {
     await expect(tokenManager.verifyToken(token)).resolves.toBe(true);
   });
 
-  it('rejects PS256 even when the matching RSA JWK omits alg', async () => {
+  it('accepts PS256 tokens signed by an RSA JWK without alg', async () => {
     const token = await signUserToken(
       rsaNoAlgKey.alg,
       rsaNoAlgKey.kid,
+      rsaNoAlgKey.privateKey,
+    );
+
+    await expect(core.verifyToken(token)).resolves.toBe(true);
+    await expect(tokenManager.verifyToken(token)).resolves.toBe(true);
+  });
+
+  it('rejects a PS256 token when the matching RSA JWK pins alg to RS256', async () => {
+    // A JWK's `alg` pins the key to one algorithm (ERR_JWKS_NO_MATCHING_KEY),
+    // which lets WorkOS restrict algorithms per key without an SDK allowlist.
+    const token = await signUserToken(
+      'PS256',
+      'kid-rsa-pinned-rs256',
       rsaNoAlgKey.privateKey,
     );
 
