@@ -3,6 +3,7 @@ import {
   OAuthStateMismatchError,
   PKCECookieMissingError,
   PKCEPayloadTooLargeError,
+  SessionCookieTooLargeError,
   SessionEncryptionError,
   TokenValidationError,
   TokenRefreshError,
@@ -49,6 +50,7 @@ describe('error subclasses', () => {
     ['OAuthStateMismatchError', OAuthStateMismatchError],
     ['PKCECookieMissingError', PKCECookieMissingError],
     ['PKCEPayloadTooLargeError', PKCEPayloadTooLargeError],
+    ['SessionCookieTooLargeError', SessionCookieTooLargeError],
   ];
 
   it.each(cases)(
