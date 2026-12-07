@@ -44,6 +44,13 @@ export class PKCEPayloadTooLargeError extends AuthKitError {
   }
 }
 
+export class SessionCookieTooLargeError extends AuthKitError {
+  constructor(message: string, cause?: unknown) {
+    super(message, cause);
+    this.name = 'SessionCookieTooLargeError';
+  }
+}
+
 export class TokenRefreshError extends AuthKitError {
   readonly userId?: string;
   readonly sessionId?: string;
