@@ -15,12 +15,12 @@ pnpm add @workos/authkit-session
 
 ## What This Library Provides
 
-| Layer         | Class                  | Purpose                                                                                             |
-| ------------- | ---------------------- | --------------------------------------------------------------------------------------------------- |
-| Core          | `AuthKitCore`          | JWT verification (JWKS with caching), session encryption (AES-256-CBC), token refresh orchestration |
-| Operations    | `AuthOperations`       | WorkOS API calls: signOut, refreshSession, authorization URLs                                       |
-| Helpers       | `CookieSessionStorage` | Base class with secure cookie defaults                                                              |
-| Orchestration | `AuthService`          | Reference implementation combining all layers                                                       |
+| Layer         | Class                  | Purpose                                                                                  |
+| ------------- | ---------------------- | ---------------------------------------------------------------------------------------- |
+| Core          | `AuthKitCore`          | JWT verification (JWKS with caching), session serialization, token refresh orchestration |
+| Operations    | `AuthOperations`       | WorkOS API calls: signOut, refreshSession, authorization URLs                            |
+| Helpers       | `CookieSessionStorage` | Base class with secure cookie defaults                                                   |
+| Orchestration | `AuthService`          | Reference implementation combining all layers                                            |
 
 ## Quick Start
 
@@ -171,14 +171,38 @@ auth.claims.sid; // string
 | `WORKOS_CLIENT_ID`        | `clientId`       | WorkOS client ID                                                                                    |
 | `WORKOS_API_KEY`          | `apiKey`         | WorkOS API key (optional, see below)                                                                |
 | `WORKOS_REDIRECT_URI`     | `redirectUri`    | OAuth callback URL                                                                                  |
-| `WORKOS_COOKIE_PASSWORD`  | `cookiePassword` | 32+ char encryption key                                                                             |
+| `WORKOS_COOKIE_PASSWORD`  | `cookiePassword` | Cookie sealing or signing password (32+ characters when set; required without an API key)           |
 | `WORKOS_COOKIE_NAME`      | `cookieName`     | Cookie name (default: `wos-session`)                                                                |
 | `WORKOS_COOKIE_MAX_AGE`   | `cookieMaxAge`   | Cookie lifetime in seconds                                                                          |
 | `WORKOS_COOKIE_DOMAIN`    | `cookieDomain`   | Cookie domain                                                                                       |
 | `WORKOS_COOKIE_SAME_SITE` | `cookieSameSite` | `lax`, `strict`, or `none`                                                                          |
 | `WORKOS_ISSUER`           | `issuer`         | Expected `iss` claim of access tokens, comma-separated to accept several (not validated when unset) |
 
-Environment variables override programmatic config. `WORKOS_CLIENT_ID`, `WORKOS_REDIRECT_URI` and `WORKOS_COOKIE_PASSWORD` are required; everything else is optional.
+Environment variables override programmatic config. `WORKOS_CLIENT_ID` and `WORKOS_REDIRECT_URI` are required. `WORKOS_COOKIE_PASSWORD` is required only without an API key. If omitted with an API key, it is derived from the API key and client ID.
+
+### Session cookies and logging
+
+Session cookies are sealed by default, and PKCE state is always sealed. The adapter also supports opt-in signed session cookies. Signing protects the whole payload against tampering, but does not encrypt it: the access token, refresh token, and user are readable in the encoded JSON. Use a high-entropy secret if you set `WORKOS_COOKIE_PASSWORD` explicitly.
+
+Redact raw `Cookie` request headers at every logging layer, including CDNs, WAFs, reverse proxies, load balancers, and application logs. The `httpOnly`, `secure`, and `sameSite` attributes protect cookies in the browser but do not prevent server-side logging.
+
+To opt into signed, unencrypted writes, pass an `encryptionFactory` when creating the service. This uses `MyFrameworkStorage` from the quick start:
+
+```typescript
+import {
+  createAuthService,
+  SessionEncryptionAdapter,
+  sessionEncryption,
+} from '@workos/authkit-session';
+
+export const authService = createAuthService({
+  sessionStorageFactory: config => new MyFrameworkStorage(config),
+  encryptionFactory: () =>
+    new SessionEncryptionAdapter(sessionEncryption, { mode: 'unsealed' }),
+});
+```
+
+**Deploy readers first.** Older versions and callers of the raw `sessionEncryption` export can only read Iron seals. Keep sealed writes until every reader uses the updated `SessionEncryptionAdapter` and all instances use the same cookie password. Both adapter modes read existing seals and verify signed cookies; neither accepts unsigned JSON. To roll back, switch writers to `mode: 'sealed'` and keep the updated readers in place until signed cookies have been replaced or expired.
 
 ### Public client (keyless) mode
 
@@ -324,7 +348,7 @@ const operations = new AuthOperations(core, client, config, sessionEncryption);
 
 - **JWKS Caching**: Keys fetched on-demand, cached for process lifetime. `jose` handles key rotation automatically.
 - **Token Refresh**: `validateAndRefresh` refreshes when `verifyToken` fails (i.e. when the access token is expired or invalid). `isTokenExpiring(token, buffer)` is available as a separate helper for callers that want to proactively refresh before expiry.
-- **Session Encryption**: AES-256-CBC + SHA-256 HMAC via `iron-webcrypto`.
+- **Cookie Protection**: PKCE state and default session cookies use AES-256-CBC + SHA-256 HMAC via `iron-webcrypto`. Opt-in signed session cookies use HMAC-SHA-256 without encryption.
 - **Lazy Initialization**: `createAuthService()` defers initialization until first use, allowing `configure()` to be called later.
 
 ## Reference Implementation

@@ -3,7 +3,8 @@ import { once } from '../utils.js';
 import { getFullConfig } from '../core/config.js';
 import type { AuthKitConfig } from '../core/config/types.js';
 import { getWorkOS } from '../core/client/workos.js';
-import sessionEncryption from '../core/encryption/ironWebcryptoEncryption.js';
+import ironWebcryptoEncryption from '../core/encryption/ironWebcryptoEncryption.js';
+import { SessionEncryptionAdapter } from '../core/encryption/sessionEncryption.js';
 import type {
   SessionEncryption,
   SessionStorage,
@@ -20,7 +21,7 @@ import { AuthService } from './AuthService.js';
  * @param options - Configuration options
  * @param options.sessionStorageFactory - Factory function to create storage adapter
  * @param options.clientFactory - Optional factory for WorkOS client (defaults to getWorkOS)
- * @param options.encryptionFactory - Optional factory for encryption (defaults to iron-webcrypto)
+ * @param options.encryptionFactory - Optional factory for session encryption (defaults to sealed session and PKCE cookies)
  * @returns AuthService instance with lazy initialization
  *
  * @example
@@ -47,7 +48,9 @@ export function createAuthService<TRequest, TResponse>(options: {
   const {
     sessionStorageFactory,
     clientFactory = () => getWorkOS(),
-    encryptionFactory = () => sessionEncryption,
+    encryptionFactory = once(
+      () => new SessionEncryptionAdapter(ironWebcryptoEncryption),
+    ),
   } = options;
 
   // Lazily create the real AuthService with resolved config
