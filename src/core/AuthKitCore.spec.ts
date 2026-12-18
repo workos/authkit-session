@@ -761,6 +761,24 @@ describe('AuthKitCore', () => {
       expect(capture.opts?.organizationId).toBe('org_explicit');
     });
 
+    it('keeps the organization of an expired access token on refresh', async () => {
+      const capture: { opts?: any } = {};
+      const testCore = new AuthKitCore(
+        mockConfig as any,
+        makeRefreshClient(capture) as any,
+        mockEncryption as any,
+      );
+
+      await testCore.validateAndRefresh({
+        accessToken: oldJwt,
+        refreshToken: 'rt',
+        user: mockUser,
+        impersonator: undefined,
+      });
+
+      expect(capture.opts?.organizationId).toBe('org_abc');
+    });
+
     it('continues when access token is unparseable', async () => {
       const testCore = new AuthKitCore(
         mockConfig as any,
