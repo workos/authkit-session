@@ -93,7 +93,9 @@ export class MyFrameworkStorage extends CookieSessionStorage<
 }
 ```
 
-`CookieSessionStorage` provides `this.cookieName`, `this.cookieOptions`, and generic `setCookie`/`clearCookie`/`serializeCookie` primitives. `getSession`/`saveSession`/`clearSession` are one-line wrappers — you only implement `getCookie`.
+`CookieSessionStorage` provides `this.cookieName`, `this.cookieOptions`, and generic `setCookie`/`clearCookie`/`serializeCookie` primitives, and implements `getSession`/`saveSession`/`clearSession` on top of them — you only implement `getCookie`.
+
+Browsers silently drop a cookie over 4 KB, and a session whose access token carries many roles, permissions or feature flags can exceed that. `saveSession` writes a session that fits as one cookie, as before; a larger one is split across up to `MAX_SESSION_COOKIE_CHUNKS` cookies (`wos-session`, `wos-session.1`, …), each under `SESSION_COOKIE_MAX_BYTES`, and `getSession` joins them back. A session too large even for that throws `SessionCookieTooLargeError` instead of writing a cookie the browser would drop. Because a split session sets several cookies, apply every `Set-Cookie` value, as shown below.
 
 ### 3. Create Service
 

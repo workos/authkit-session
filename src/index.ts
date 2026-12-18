@@ -35,7 +35,11 @@ export { AuthOperations } from './operations/AuthOperations.js';
 // ============================================
 // Storage Helpers
 // ============================================
-export { CookieSessionStorage } from './core/session/CookieSessionStorage.js';
+export {
+  CookieSessionStorage,
+  MAX_SESSION_COOKIE_CHUNKS,
+  SESSION_COOKIE_MAX_BYTES,
+} from './core/session/CookieSessionStorage.js';
 
 // ============================================
 // PKCE Helpers
@@ -79,6 +83,7 @@ export {
   OAuthStateMismatchError,
   PKCECookieMissingError,
   PKCEPayloadTooLargeError,
+  SessionCookieTooLargeError,
   SessionEncryptionError,
   TokenValidationError,
   TokenRefreshError,
